@@ -28,30 +28,6 @@ for room in ws.get_rooms(device.name):
 ```
 
 
-### Room history (experimental)
-
-This uses an unofficial Connect RPC and has only been tested with simulated
-responses. Use timezone-aware datetimes and 5, 10, 15, 30 or 60 minute intervals.
-The result is a list of dictionaries. Sensor fields may be absent.
-Store email and password in a private JSON file outside the repository (mode 0600).
-
-```python
-import json
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
-from wavinsentio.wavinsentio import WavinSentio
-
-config = Path.home() / ".config/sentio/credentials.json"
-credentials = json.loads(config.read_text(encoding="utf-8"))
-ws = WavinSentio(credentials["email"], credentials["password"])
-device = ws.get_devices()[0]  # First controller
-end = datetime.now(timezone.utc)
-for room in ws.get_rooms(device.name):
-    rows = ws.get_room_history(device.name, room.id, end - timedelta(days=1), end)
-    print(room.titlePersonalized or room.title, len(rows), rows[:1])
-```
-
-
 ## Release History
 
 * 0.1.0
