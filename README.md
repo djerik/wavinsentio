@@ -4,8 +4,41 @@
 Enables you to query status of thermostats and change target temperature
 
 ## Usage example
+### Room history (experimental)
 
-ws = wavinsentio.WavinSentio("username","password")
+Room history uses an unofficial Connect RPC. Use timezone-aware datetimes.
+The client accepts intervals of 5, 10, 15, 30 or 60 minutes and defaults to 15.
+
+All five intervals returned complete series for one room on 20 December 2026
+(288, 144, 96, 48 and 24 readings respectively). These queries included the
+start timestamp and excluded the end timestamp.
+
+An earlier live test on firmware 18.4.0 returned 96 readings in seven rooms
+and 95 in two rooms for a 24-hour query at 15-minute intervals. Both shorter
+series ended one interval earlier. The oldest sampled UTC day with data was
+1 December 2025. Queries for the first UTC day of each month from January
+through November 2025 returned no rows. The retention period remains
+undetermined.
+
+The result is a list of dictionaries. Sensor fields may be absent.
+Store email and password in a private JSON file outside the repository (mode 0600).
+
+```python
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from wavinsentio.wavinsentio import WavinSentio
+
+config = Path.home() / ".config/sentio/credentials.json"
+credentials = json.loads(config.read_text(encoding="utf-8"))
+ws = WavinSentio(credentials["email"], credentials["password"])
+device = ws.get_devices()[0]  # First controller
+end = datetime.now(timezone.utc)
+for room in ws.get_rooms(device.name):
+    rows = ws.get_room_history(device.name, room.id, end - timedelta(days=1), end)
+    print(room.titlePersonalized or room.title, len(rows), rows[:1])
+```
+
 
 ## Release History
 

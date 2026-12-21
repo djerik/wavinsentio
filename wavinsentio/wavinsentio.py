@@ -1,5 +1,7 @@
 
 from typing import List
+import json
+import struct
 import requests
 from requests.auth import AuthBase
 import time
@@ -236,13 +238,41 @@ class WavinSentio():
         device = self.get_device(device_name)
         return device.lastConfig.sentio.rooms
 
+    def get_room_history(self, device_name, room_id, start, end, interval_minutes=15):
+        """Return timestamped room readings as dictionaries. Times must be aware."""
+        if start.utcoffset() is None or end.utcoffset() is None:
+            raise ValueError("Use timezone-aware datetimes")
+        start, end = start.astimezone(timezone.utc), end.astimezone(timezone.utc)
+        if start >= end:
+            raise ValueError("start must precede end")
+        if type(interval_minutes) is not int or interval_minutes not in (5, 10, 15, 30, 60):
+            raise ValueError("Expected 5, 10, 15, 30 or 60 minutes")
+        body = {
+            "deviceName": device_name,
+            "roomId": str(room_id),
+            "startTime": start.isoformat().replace("+00:00", "Z"),
+            "endTime": end.isoformat().replace("+00:00", "Z"),
+            "bucketIntervalMinutes": str(interval_minutes),
+        }
+        response = self.__request("GetSentioRoomTimeSeries", "", body, framed=True)
+        return _decode_history(response.content)
+
     # private method for requesting data from api
-    def __request(self, endpoint, params, body={}):
+    def __request(self, endpoint, params, body=None, framed=False):
         if time.time() > self.access_token_expiration:
             self.__login()
         try:
             url = urljoin(self.DEVICESERVICE, endpoint )
-            Response = requests.post(url,json=body, headers={'Content-Type':'application/json'},params=params, auth=BearerAuth(self.idToken), timeout=REQUEST_TIMEOUT)
+            options = {"json": body if body is not None else {}}
+            if framed:
+                payload = json.dumps(body).encode("utf-8")
+                options = {
+                    "data": struct.pack(">BI", 0, len(payload)) + payload,
+                    "headers": {"Content-Type": "application/connect+json",
+                                "Connect-Protocol-Version": "1"},
+                }
+            Response = requests.post(url, params=params, auth=BearerAuth(self.idToken),
+                                     timeout=REQUEST_TIMEOUT, **options)
         except requests.exceptions.RequestException as e:
             raise WavinSentioException('Error calling {}: {}'.format(endpoint, e)) from e
 
@@ -358,3 +388,29 @@ class TemperaturePreset:
 def get_utc_timestamp():
     now = datetime.now(timezone.utc)
     return now.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _decode_history(data):
+    """Decode Connect JSON envelopes, requiring a successful end-of-stream."""
+    rows = []
+    offset = 0
+    while offset + 5 <= len(data):
+        flags, size = struct.unpack_from(">BI", data, offset)
+        offset += 5
+        if flags not in (0, 2) or offset + size > len(data):
+            raise WavinSentioException("Invalid or unsupported history frame")
+        try:
+            item = json.loads(data[offset:offset + size])
+        except ValueError as exc:
+            raise WavinSentioException("Invalid history JSON") from exc
+        offset += size
+        if not isinstance(item, dict):
+            raise WavinSentioException("Invalid history message")
+        if flags == 2:
+            if "error" in item:
+                raise WavinSentioException("History error: {}".format(item["error"]))
+            if offset != len(data):
+                raise WavinSentioException("Unexpected data after history trailer")
+            return rows
+        rows.append(item)
+    raise WavinSentioException("Incomplete history stream")
