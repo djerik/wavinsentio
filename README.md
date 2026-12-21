@@ -6,8 +6,20 @@ Enables you to query status of thermostats and change target temperature
 ## Usage example
 ### Room history (experimental)
 
-This uses an unofficial Connect RPC and has only been tested with simulated
-responses. Use timezone-aware datetimes and 5, 10, 15, 30 or 60 minute intervals.
+Room history uses an unofficial Connect RPC. Use timezone-aware datetimes.
+The client accepts intervals of 5, 10, 15, 30 or 60 minutes and defaults to 15.
+
+All five intervals returned complete series for one room on 20 December 2026
+(288, 144, 96, 48 and 24 readings respectively). These queries included the
+start timestamp and excluded the end timestamp.
+
+An earlier live test on firmware 18.4.0 returned 96 readings in seven rooms
+and 95 in two rooms for a 24-hour query at 15-minute intervals. Both shorter
+series ended one interval earlier. The oldest sampled UTC day with data was
+1 December 2025. Queries for the first UTC day of each month from January
+through November 2025 returned no rows. The retention period remains
+undetermined.
+
 The result is a list of dictionaries. Sensor fields may be absent.
 Store email and password in a private JSON file outside the repository (mode 0600).
 
